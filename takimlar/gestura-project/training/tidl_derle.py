@@ -37,6 +37,7 @@ def main() -> int:
     ap.add_argument("--kalibrasyon", type=Path, default=Path("training/veri/calib"))
     ap.add_argument("--cikti", type=Path, default=Path("model/tidl_artifacts"))
     ap.add_argument("--tensor-bits", type=int, default=8, choices=(8, 16))
+    ap.add_argument("--accuracy-level", type=int, default=0, choices=(0, 1))
     args = ap.parse_args()
 
     tidl_tools_path = os.environ.get("TIDL_TOOLS_PATH", "")
@@ -55,9 +56,9 @@ def main() -> int:
         "tidl_tools_path": tidl_tools_path,
         "artifacts_folder": str(args.cikti.resolve()),
         "tensor_bits": args.tensor_bits,
-        "accuracy_level": 1,
+        "accuracy_level": args.accuracy_level,
         "advanced_options:calibration_frames": min(50, len(kalibrasyon_dosyalari)),
-        "advanced_options:calibration_iterations": 20,
+        "advanced_options:calibration_iterations": 10 if args.accuracy_level == 1 else 1,
         "debug_level": 1,
     }
 
