@@ -46,10 +46,11 @@ class TurkceKelimeTamamlayici:
                     # Sözlükte üstte yer alan daha sık kelime önceliklidir
                     self.esleme.setdefault(anahtar, kelime)
 
-    def tamamla(self, ham_kelime: str) -> str:
+    def bilinen_kelime(self, ham_kelime: str) -> str | None:
+        """Kelime sözlükte (tam veya bilinen ekli kök olarak) varsa döndürür, yoksa None."""
         anahtar = ascii_anahtar(ham_kelime.strip())
         if not anahtar:
-            return ""
+            return None
         if anahtar in self.esleme:
             return self.esleme[anahtar]
         # Basit son ek soyma (ör. "su" + "lar", "ev" + "de")
@@ -58,7 +59,13 @@ class TurkceKelimeTamamlayici:
                 kok = anahtar[: -len(ek)]
                 if kok in self.esleme:
                     return self.esleme[kok] + ek
-        return ham_kelime.lower()
+        return None
+
+    def tamamla(self, ham_kelime: str) -> str:
+        bilinen = self.bilinen_kelime(ham_kelime)
+        if bilinen is not None:
+            return bilinen
+        return ham_kelime.strip().lower()
 
 
 class ZamansalKelimeAkisi:
@@ -68,11 +75,12 @@ class ZamansalKelimeAkisi:
         self,
         siniflar: list[str],
         ema_alfa: float = 0.45,
-        guven_esigi: float = 0.72,
-        kararlilik_kare: int = 8,
+        guven_esigi: float = 0.45,
+        kararlilik_kare: int = 5,
         kelime_bosluk_sn: float = 1.2,
         cumle_bosluk_sn: float = 2.6,
         tamamlayici: TurkceKelimeTamamlayici | None = None,
+        sadece_bilinen_kelime: bool = True,
     ) -> None:
         self.siniflar = siniflar
         self.ema_alfa = ema_alfa
@@ -81,10 +89,12 @@ class ZamansalKelimeAkisi:
         self.kelime_bosluk_sn = kelime_bosluk_sn
         self.cumle_bosluk_sn = cumle_bosluk_sn
         self.tamamlayici = tamamlayici or TurkceKelimeTamamlayici()
+        self.sadece_bilinen_kelime = sadece_bilinen_kelime
 
         self._ema: np.ndarray | None = None
         self._aday_sinif: str | None = None
         self._aday_sayac = 0
+        self._zayif_kare_sayac = 0
         self._son_eklenen: str | None = None
         self._no_gesture_baslangic: float | None = None
 
@@ -103,27 +113,71 @@ class ZamansalKelimeAkisi:
         sinif = self.siniflar[idx]
         guven = float(self._ema[idx])
 
+        sirali = np.partition(self._ema, -2) if len(self._ema) >= 2 else self._ema
+        ikinci_guven = float(sirali[-2]) if len(sirali) >= 2 else 0.0
+        fark = guven - ikinci_guven
+        no_gesture_olasilik = (
+            float(self._ema[self.siniflar.index(NO_GESTURE)])
+            if NO_GESTURE in self.siniflar
+            else 0.0
+        )
+
+        gecerli_harf = sinif != NO_GESTURE and (
+            guven >= self.guven_esigi
+            or (guven >= self.guven_esigi * 0.65 and fark >= 0.12)
+        )
+
         olay = {
             "anlik_sinif": sinif,
             "guven": guven,
             "yeni_harf": None,
             "tamamlanan_kelime": None,
+            "atlanan_kelime": None,
             "tamamlanan_cumle": None,
+            "aday_sayac": self._aday_sayac,
+            "kararlilik_kare": self.kararlilik_kare,
         }
 
-        if sinif == NO_GESTURE or guven < self.guven_esigi:
+        if not gecerli_harf:
+            # Kısa güven düşüşlerinde aday sayacını hemen sıfırlama
+            if sinif != NO_GESTURE and sinif == self._aday_sinif and guven >= self.guven_esigi * 0.55:
+                self._zayif_kare_sayac += 1
+                self._aday_sayac = max(0, self._aday_sayac - 1)
+                olay["aday_sayac"] = self._aday_sayac
+                if self._zayif_kare_sayac < 3:
+                    self._no_gesture_baslangic = None
+                    return olay
+
             self._aday_sinif = None
             self._aday_sayac = 0
+            self._zayif_kare_sayac = 0
             self._son_eklenen = None
+            olay["aday_sayac"] = 0
+
+            # Sadece gerçekten el yokken (no_gesture) kelime/cümle boşluk sayacını işlet
+            bosluk_mu = (sinif == NO_GESTURE) or (no_gesture_olasilik >= 0.50)
+            if not bosluk_mu:
+                self._no_gesture_baslangic = None
+                return olay
+
             if self._no_gesture_baslangic is None:
                 self._no_gesture_baslangic = t
             bekleme = t - self._no_gesture_baslangic
             if self.harf_tamponu and bekleme >= self.kelime_bosluk_sn:
-                kelime = self.tamamlayici.tamamla("".join(self.harf_tamponu))
+                ham = "".join(self.harf_tamponu)
                 self.harf_tamponu.clear()
-                if kelime:
-                    self.kelime_tamponu.append(kelime)
-                    olay["tamamlanan_kelime"] = kelime
+                if self.sadece_bilinen_kelime:
+                    kelime = self.tamamlayici.bilinen_kelime(ham)
+                    if kelime:
+                        self.kelime_tamponu.append(kelime)
+                        olay["tamamlanan_kelime"] = kelime
+                    else:
+                        olay["atlanan_kelime"] = ham
+                else:
+                    kelime = self.tamamlayici.tamamla(ham)
+                    if kelime:
+                        self.kelime_tamponu.append(kelime)
+                        olay["tamamlanan_kelime"] = kelime
             if self.kelime_tamponu and bekleme >= self.cumle_bosluk_sn:
                 cumle = " ".join(self.kelime_tamponu).capitalize() + "."
                 self.kelime_tamponu.clear()
@@ -132,6 +186,7 @@ class ZamansalKelimeAkisi:
 
         # Geçerli harf sinyali geldi
         self._no_gesture_baslangic = None
+        self._zayif_kare_sayac = 0
         if sinif == self._aday_sinif:
             self._aday_sayac += 1
         else:
@@ -145,4 +200,5 @@ class ZamansalKelimeAkisi:
                 self._son_eklenen = sinif
                 olay["yeni_harf"] = harf
 
+        olay["aday_sayac"] = min(self._aday_sayac, self.kararlilik_kare)
         return olay

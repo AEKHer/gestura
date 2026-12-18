@@ -94,9 +94,12 @@ def _web_sunucusu_baslat(durum: _MjpegDurumu, port: int) -> ThreadingHTTPServer:
 
 def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_cumle, h) -> None:
     cv2.rectangle(kare, (x1, y1), (x2, y2), (0, 220, 120), 2)
+    ilerleme = ""
+    if olay.get("aday_sayac", 0) > 0 and olay.get("anlik_sinif") != "no_gesture":
+        ilerleme = f" [{olay['aday_sayac']}/{olay['kararlilik_kare']}]"
     cv2.putText(
         kare,
-        f"{olay['anlik_sinif']} ({olay['guven']:.2f}) | {gecikme_ms:.1f} ms | {saglayici}",
+        f"{olay['anlik_sinif']} ({olay['guven']:.2f}){ilerleme} | {gecikme_ms:.1f} ms | {saglayici}",
         (10, 26),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.55,
@@ -130,8 +133,9 @@ def main() -> int:
     ap.add_argument("--model-dizini", type=Path, default=Path(__file__).resolve().parent.parent / "model")
     ap.add_argument("--headless", action="store_true", help="SSH / ekransız mod (OpenCV penceresi açmaz)")
     ap.add_argument("--web-port", type=int, default=0, help="Canlı MJPEG web önizleme portu (ör. 8080)")
-    ap.add_argument("--esik", type=float, default=0.72, help="Harf kabul güven eşiği (varsayılan: 0.72)")
-    ap.add_argument("--kararlilik", type=int, default=8, help="Harf kabul için ardışık kare sayısı (varsayılan: 8)")
+    ap.add_argument("--esik", type=float, default=0.45, help="Harf kabul güven eşiği (varsayılan: 0.45)")
+    ap.add_argument("--kararlilik", type=int, default=5, help="Harf kabul için ardışık kare sayısı (varsayılan: 5)")
+    ap.add_argument("--tum-kelimeler", action="store_true", help="Sözlükte olmayan ham harf dizilerini de cümleye ekle")
     ap.add_argument("--ayna", action="store_true", help="Kamerayı yatay eksende çevir (ayna modu)")
     ap.add_argument("--sadece-cpu", action="store_true", help="TIDL yerine zorla CPU kullan")
     ap.add_argument("--kayit-ses", type=Path, default=None, help="Üretilen Türkçe WAV dosyalarının kaydedileceği klasör")
@@ -143,6 +147,7 @@ def main() -> int:
         siniflandirici.siniflar,
         guven_esigi=args.esik,
         kararlilik_kare=args.kararlilik,
+        sadece_bilinen_kelime=not args.tum_kelimeler,
     )
     seslendirici = CevrimdisiSeslendirici(
         args.model_dizini,
@@ -193,6 +198,8 @@ def main() -> int:
                 print(f"[HARF] +{olay['yeni_harf'].upper()} -> tampon: {''.join(akis.harf_tamponu)}", flush=True)
             if olay["tamamlanan_kelime"]:
                 print(f"[KELİME] {olay['tamamlanan_kelime']}", flush=True)
+            if olay["atlanan_kelime"]:
+                print(f"[ATLANDI] '{olay['atlanan_kelime']}' sözlükte yok, cümleye eklenmedi", flush=True)
             if olay["tamamlanan_cumle"]:
                 son_cumle = olay["tamamlanan_cumle"]
                 print(f"[CÜMLE -> SES] {son_cumle}", flush=True)
