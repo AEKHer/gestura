@@ -1,0 +1,146 @@
+{
+  "sinif_sayisi": 23,
+  "siniflar": [
+    "a",
+    "b",
+    "c",
+    "ch",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "k",
+    "l",
+    "m",
+    "n",
+    "no_gesture",
+    "o",
+    "p",
+    "r",
+    "s",
+    "t",
+    "u",
+    "v",
+    "z"
+  ],
+  "elenen_yuz_sayisi": 0,
+  "dagilim": {
+    "a": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "b": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "c": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "ch": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "d": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "e": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "f": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "g": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "h": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "i": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "k": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "l": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "m": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "n": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "no_gesture": {
+      "train": 515,
+      "val": 70,
+      "test": 15
+    },
+    "o": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "p": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "r": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "s": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "t": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "u": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "v": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    },
+    "z": {
+      "train": 546,
+      "val": 74,
+      "test": 15
+    }
+  }
+}

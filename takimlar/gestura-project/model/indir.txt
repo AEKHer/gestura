@@ -1,0 +1,4 @@
+# Çevrimdışı Türkçe seslendirme (Piper TTS) model dosyaları (HuggingFace - rhasspy/piper-voices, MIT/DFKI)
+tr_TR-dfki-medium.onnx https://huggingface.co/rhasspy/piper-voices/resolve/main/tr/tr_TR/dfki/medium/tr_TR-dfki-medium.onnx 2a1eeca0c95bbd0b941544c78f2e70403c12498f6f19a6b61c3f95aa2fed8e25
+tr_TR-dfki-medium.onnx.json https://huggingface.co/rhasspy/piper-voices/resolve/main/tr/tr_TR/dfki/medium/tr_TR-dfki-medium.onnx.json 78a1d043af1f005527a76cccdde27bd628264db66069f179631288cfc7c92094
+

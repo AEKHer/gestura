@@ -1,0 +1,25 @@
+# Yerel eğitim verileri, ara ağırlıklar ve çalışma çıktıları (GitHub'a gönderilmez)
+training/veri/
+training/ciktilar/
+training/ham_veri/
+training/*.pt
+training/*.pth
+training/*.zip
+training/*.tar.gz
+
+# Python sanal ortamları ve önbellekler
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Canlı test sırasında üretilen geçici ses/video dosyaları
+cikti_ses/
+*.wav
+*.mp4
+*.avi
+
+# İndirilen büyük TTS modelleri (model/indir.txt ile kurulumda indirilir)
+model/tr_TR-*.onnx
+model/tr_TR-*.onnx.json
