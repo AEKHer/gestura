@@ -132,6 +132,7 @@ def main() -> int:
     ap.add_argument("--web-port", type=int, default=0, help="Canlı MJPEG web önizleme portu (ör. 8080)")
     ap.add_argument("--esik", type=float, default=0.72, help="Harf kabul güven eşiği (varsayılan: 0.72)")
     ap.add_argument("--kararlilik", type=int, default=8, help="Harf kabul için ardışık kare sayısı (varsayılan: 8)")
+    ap.add_argument("--ayna", action="store_true", help="Kamerayı yatay eksende çevir (ayna modu)")
     ap.add_argument("--sadece-cpu", action="store_true", help="TIDL yerine zorla CPU kullan")
     ap.add_argument("--kayit-ses", type=Path, default=None, help="Üretilen Türkçe WAV dosyalarının kaydedileceği klasör")
     ap.add_argument("--sessiz", action="store_true", help="Hoparlörden aplay çalmayı kapat")
@@ -176,6 +177,8 @@ def main() -> int:
             ok, kare = cap.read()
             if not ok:
                 continue
+            if args.ayna:
+                kare = cv2.flip(kare, 1)
             h, w = kare.shape[:2]
             x1, y1, x2, y2 = roi_koordinatlari(w, h)
             roi = kare[y1:y2, x1:x2]
