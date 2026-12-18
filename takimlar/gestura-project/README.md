@@ -83,7 +83,7 @@ Kod mimarisi tasarımı, eğitim/değerlendirme betiklerinin yazımı ve doküma
 
 - **Takım:** Gestura Project
 - **Takım Kaptanı:** @AEKHer
-- **Üyeler:** @BeQwon, @lylian72
+- **Üyeler:** @BeQwon, @lylian72, @Akbulu
 - **Danışman:** Var
 - **Lisans:** Bu repodaki çalışmalar referans repodaki lisans koşullarına tabidir; [LICENSE](LICENSE) dosyasına bakın.
 - **Üçüncü taraf model, veri seti ve kütüphaneler:**
