@@ -74,12 +74,12 @@ class ZamansalKelimeAkisi:
     def __init__(
         self,
         siniflar: list[str],
-        ema_alfa: float = 0.35,
-        guven_esigi: float = 0.55,
-        kararlilik_kare: int = 8,
+        ema_alfa: float = 0.45,
+        guven_esigi: float = 0.45,
+        kararlilik_kare: int = 5,
         kelime_bosluk_sn: float = 1.2,
         cumle_bosluk_sn: float = 2.6,
-        soguma_sn: float = 0.45,
+        soguma_sn: float = 0.25,
         tamamlayici: TurkceKelimeTamamlayici | None = None,
         sadece_bilinen_kelime: bool = True,
     ) -> None:
@@ -97,6 +97,7 @@ class ZamansalKelimeAkisi:
         self._aday_sinif: str | None = None
         self._aday_sayac = 0
         self._zayif_kare_sayac = 0
+        self._hareket_kare_sayac = 0
         self._son_eklenen: str | None = None
         self._son_kabul_zamani: float = -1e9
         self._no_gesture_baslangic: float | None = None
@@ -132,7 +133,7 @@ class ZamansalKelimeAkisi:
 
         gecerli_harf = sinif != NO_GESTURE and (
             guven >= self.guven_esigi
-            or (guven >= self.guven_esigi * 0.85 and fark >= 0.18)
+            or (guven >= self.guven_esigi * 0.72 and fark >= 0.14)
         )
 
         soguma_kalan = max(0.0, self.soguma_sn - (t - self._son_kabul_zamani))
@@ -150,22 +151,27 @@ class ZamansalKelimeAkisi:
             "soguma_kalan_sn": soguma_kalan,
         }
 
-        # El bir hareketten diğerine geçerken (yüksek hareket) aday biriktirme ve kelime zamanlayıcısını durdur
+        # El bir hareketten diğerine geçerken (yüksek hareket) aday biriktirmeyi durdur
         if hareket_var:
-            self._aday_sinif = None
-            self._aday_sayac = 0
-            self._zayif_kare_sayac = 0
+            self._hareket_kare_sayac += 1
             self._no_gesture_baslangic = None
-            olay["aday_sayac"] = 0
+            # Tek karelik küçük titremelerde sayacı tamamen sıfırlama; 2+ ardışık hareketli karede sıfırla
+            if self._hareket_kare_sayac >= 2:
+                self._aday_sinif = None
+                self._aday_sayac = 0
+                self._zayif_kare_sayac = 0
+            olay["aday_sayac"] = self._aday_sayac
             return olay
+
+        self._hareket_kare_sayac = 0
 
         if not gecerli_harf:
             # Kısa güven düşüşlerinde aday sayacını hemen sıfırlama
-            if sinif != NO_GESTURE and sinif == self._aday_sinif and guven >= self.guven_esigi * 0.75:
+            if sinif != NO_GESTURE and sinif == self._aday_sinif and guven >= self.guven_esigi * 0.60:
                 self._zayif_kare_sayac += 1
                 self._aday_sayac = max(0, self._aday_sayac - 1)
                 olay["aday_sayac"] = self._aday_sayac
-                if self._zayif_kare_sayac < 2:
+                if self._zayif_kare_sayac < 3:
                     self._no_gesture_baslangic = None
                     return olay
 
