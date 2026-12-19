@@ -110,7 +110,7 @@ _ASCII_TABLO = str.maketrans({
 })
 
 
-def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_cumle, h, tam_kare: bool = False) -> None:
+def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_cumle, h, tam_kare: bool = False, fps: float = 0.0) -> None:
     sinif = olay.get("anlik_sinif", "no_gesture")
     aday_sayac = olay.get("aday_sayac", 0)
     kararlilik_kare = max(1, olay.get("kararlilik_kare", 1))
@@ -167,7 +167,7 @@ def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_c
 
     cv2.putText(kare, sol_yazi, (12, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (129, 217, 16), 2, cv2.LINE_AA)
     saglayici_kisa = "TIDL" if "TIDL" in saglayici else ("CPU" if "CPU" in saglayici else saglayici[:10])
-    sag_yazi = f"{gecikme_ms:.1f} ms | {saglayici_kisa}"
+    sag_yazi = f"{fps:.1f} FPS | {gecikme_ms:.1f} ms | {saglayici_kisa}"
     (sag_w, _), _ = cv2.getTextSize(sag_yazi, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
     cv2.putText(
         kare,
@@ -296,6 +296,8 @@ def main() -> int:
     onceki_gri = None
     ekran_tuval = np.full((ekran_h, ekran_w, 3), (20, 16, 13), dtype=np.uint8) if pencere_acik else None
     t_baslangic = time.monotonic()
+    t_onceki = t_baslangic
+    fps_anlik = 0.0
 
     try:
         while True:
@@ -326,6 +328,12 @@ def main() -> int:
             gecikme_ms = (time.perf_counter() - t0) * 1000.0
             olay = akis.guncelle(olasiliklar, hareket_var=hareket_var)
             kare_sayac += 1
+            t_simdi = time.monotonic()
+            dt = t_simdi - t_onceki
+            t_onceki = t_simdi
+            if dt > 1e-4:
+                anlik = 1.0 / dt
+                fps_anlik = anlik if fps_anlik == 0.0 else (0.15 * anlik + 0.85 * fps_anlik)
 
             if olay["yeni_harf"]:
                 print(f"[HARF] +{olay['yeni_harf'].upper()} -> tampon: {''.join(akis.harf_tamponu)}", flush=True)
@@ -343,6 +351,7 @@ def main() -> int:
                     kare, x1, y1, x2, y2, olay, gecikme_ms,
                     siniflandirici.aktif_saglayici, akis, son_cumle, h,
                     tam_kare=args.tam_kare,
+                    fps=fps_anlik,
                 )
             if mjpeg_durum is not None:
                 mjpeg_durum.guncelle(kare)

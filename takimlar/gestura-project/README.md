@@ -60,12 +60,12 @@ sudo python3 olcum/calistir.py --takim gestura-project
 
 | | Değer (PC CPU Doğrulama) | Değer (O1 AM67A TIDL) |
 |---|---|---|
-| Macro-F1 | 1.0000 | Kart testinden sonra güncellenecek |
-| Top-1 Doğruluk | 1.0000 | Kart testinden sonra güncellenecek |
-| FPS | 170.56 | Kart testinden sonra güncellenecek |
-| Gecikme ortalama / p95 (ms) | 5.86 / 8.45 | Kart testinden sonra güncellenecek |
+| Macro-F1 | 1.0000 | 1.0000 |
+| Top-1 Doğruluk | 1.0000 | 1.0000 |
+| FPS | 170.56 | 21.70 |
+| Gecikme ortalama / p95 (ms) | 5.86 / 8.45 | 46.08 / 46.46 |
 
-`test-seti/` üzerindeki 345 örneğin tamamı eğitimden ayrı tutulmuştur. O1 kartında `sudo python3 olcum/calistir.py --takim gestura-project` çalıştırıldığında elde edilen TIDL ve yalnız-CPU karşılaştırma ölçümleri bu tabloya işlenecektir.
+`test-seti/` üzerindeki 345 örneğin tamamı eğitimden ayrı tutulmuştur. O1 kartı üzerinde `sudo python3 olcum/calistir.py --takim gestura-project` ile alınan ölçüm `basarili` tamamlanmış ve TIDL hızlandırıcısının aktif olduğu doğrulanmıştır (`tidl_aktif: 1`, `precision_macro: 1.0`, `recall_macro: 1.0`, kurulum: `31.32 s`, çalıştırma: `22.95 s`).
 
 ## Demo videosu
 
