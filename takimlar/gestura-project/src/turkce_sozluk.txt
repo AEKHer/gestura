@@ -180,3 +180,6 @@ dokuz
 on
 yuz
 bin
+ebrar
+gestura
+gemstone
