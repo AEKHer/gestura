@@ -74,11 +74,12 @@ class ZamansalKelimeAkisi:
     def __init__(
         self,
         siniflar: list[str],
-        ema_alfa: float = 0.45,
-        guven_esigi: float = 0.45,
-        kararlilik_kare: int = 5,
+        ema_alfa: float = 0.35,
+        guven_esigi: float = 0.55,
+        kararlilik_kare: int = 8,
         kelime_bosluk_sn: float = 1.2,
         cumle_bosluk_sn: float = 2.6,
+        soguma_sn: float = 0.45,
         tamamlayici: TurkceKelimeTamamlayici | None = None,
         sadece_bilinen_kelime: bool = True,
     ) -> None:
@@ -88,6 +89,7 @@ class ZamansalKelimeAkisi:
         self.kararlilik_kare = kararlilik_kare
         self.kelime_bosluk_sn = kelime_bosluk_sn
         self.cumle_bosluk_sn = cumle_bosluk_sn
+        self.soguma_sn = soguma_sn
         self.tamamlayici = tamamlayici or TurkceKelimeTamamlayici()
         self.sadece_bilinen_kelime = sadece_bilinen_kelime
 
@@ -96,12 +98,18 @@ class ZamansalKelimeAkisi:
         self._aday_sayac = 0
         self._zayif_kare_sayac = 0
         self._son_eklenen: str | None = None
+        self._son_kabul_zamani: float = -1e9
         self._no_gesture_baslangic: float | None = None
 
         self.harf_tamponu: list[str] = []
         self.kelime_tamponu: list[str] = []
 
-    def guncelle(self, olasiliklar: np.ndarray, simdi: float | None = None) -> dict:
+    def guncelle(
+        self,
+        olasiliklar: np.ndarray,
+        simdi: float | None = None,
+        hareket_var: bool = False,
+    ) -> dict:
         """Yeni kare olasılıklarını işler; tamamlanan kelime/cümle bilgisini döndürür."""
         t = time.monotonic() if simdi is None else simdi
         if self._ema is None:
@@ -124,8 +132,10 @@ class ZamansalKelimeAkisi:
 
         gecerli_harf = sinif != NO_GESTURE and (
             guven >= self.guven_esigi
-            or (guven >= self.guven_esigi * 0.65 and fark >= 0.12)
+            or (guven >= self.guven_esigi * 0.85 and fark >= 0.18)
         )
+
+        soguma_kalan = max(0.0, self.soguma_sn - (t - self._son_kabul_zamani))
 
         olay = {
             "anlik_sinif": sinif,
@@ -136,15 +146,26 @@ class ZamansalKelimeAkisi:
             "tamamlanan_cumle": None,
             "aday_sayac": self._aday_sayac,
             "kararlilik_kare": self.kararlilik_kare,
+            "hareket_var": hareket_var,
+            "soguma_kalan_sn": soguma_kalan,
         }
+
+        # El bir hareketten diğerine geçerken (yüksek hareket) aday biriktirme ve kelime zamanlayıcısını durdur
+        if hareket_var:
+            self._aday_sinif = None
+            self._aday_sayac = 0
+            self._zayif_kare_sayac = 0
+            self._no_gesture_baslangic = None
+            olay["aday_sayac"] = 0
+            return olay
 
         if not gecerli_harf:
             # Kısa güven düşüşlerinde aday sayacını hemen sıfırlama
-            if sinif != NO_GESTURE and sinif == self._aday_sinif and guven >= self.guven_esigi * 0.55:
+            if sinif != NO_GESTURE and sinif == self._aday_sinif and guven >= self.guven_esigi * 0.75:
                 self._zayif_kare_sayac += 1
                 self._aday_sayac = max(0, self._aday_sayac - 1)
                 olay["aday_sayac"] = self._aday_sayac
-                if self._zayif_kare_sayac < 3:
+                if self._zayif_kare_sayac < 2:
                     self._no_gesture_baslangic = None
                     return olay
 
@@ -187,6 +208,14 @@ class ZamansalKelimeAkisi:
         # Geçerli harf sinyali geldi
         self._no_gesture_baslangic = None
         self._zayif_kare_sayac = 0
+
+        # Yeni harf kabul edildikten sonraki soğuma süresinde geçiş şekillerini sayma
+        if soguma_kalan > 0.0:
+            self._aday_sinif = None
+            self._aday_sayac = 0
+            olay["aday_sayac"] = 0
+            return olay
+
         if sinif == self._aday_sinif:
             self._aday_sayac += 1
         else:
@@ -198,6 +227,7 @@ class ZamansalKelimeAkisi:
             if harf:
                 self.harf_tamponu.append(harf)
                 self._son_eklenen = sinif
+                self._son_kabul_zamani = t
                 olay["yeni_harf"] = harf
 
         olay["aday_sayac"] = min(self._aday_sayac, self.kararlilik_kare)

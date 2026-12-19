@@ -92,14 +92,27 @@ def _web_sunucusu_baslat(durum: _MjpegDurumu, port: int) -> ThreadingHTTPServer:
     return sunucu
 
 
+def _roi_gri_kucuk(roi):
+    gri = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    return cv2.resize(gri, (64, 64), interpolation=cv2.INTER_AREA)
+
+
 def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_cumle, h, tam_kare: bool = False) -> None:
     sinif = olay.get("anlik_sinif", "no_gesture")
     aday_sayac = olay.get("aday_sayac", 0)
     kararlilik_kare = max(1, olay.get("kararlilik_kare", 1))
+    hareket_var = bool(olay.get("hareket_var", False))
+    soguma_kalan = float(olay.get("soguma_kalan_sn", 0.0))
 
     if olay.get("yeni_harf"):
         kutu_rengi = (0, 255, 100)
         kalinlik = 4
+    elif hareket_var:
+        kutu_rengi = (0, 140, 255)
+        kalinlik = 2
+    elif soguma_kalan > 0.0:
+        kutu_rengi = (180, 180, 180)
+        kalinlik = 2
     elif aday_sayac > 0 and sinif != "no_gesture":
         kutu_rengi = (0, 210, 255)
         kalinlik = 3
@@ -140,7 +153,11 @@ def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_c
             cv2.line(kare, (x1, y2), (dolu_x2, y2), (0, 255, 100), 6)
 
     ilerleme = ""
-    if aday_sayac > 0 and sinif != "no_gesture":
+    if hareket_var:
+        ilerleme = " [GECIS]"
+    elif soguma_kalan > 0.0:
+        ilerleme = " [BEKLE]"
+    elif aday_sayac > 0 and sinif != "no_gesture":
         ilerleme = f" [{aday_sayac}/{kararlilik_kare}]"
     cv2.putText(
         kare,
@@ -178,8 +195,10 @@ def main() -> int:
     ap.add_argument("--model-dizini", type=Path, default=Path(__file__).resolve().parent.parent / "model")
     ap.add_argument("--headless", action="store_true", help="SSH / ekransız mod (OpenCV penceresi açmaz)")
     ap.add_argument("--web-port", type=int, default=0, help="Canlı MJPEG web önizleme portu (ör. 8080)")
-    ap.add_argument("--esik", type=float, default=0.45, help="Harf kabul güven eşiği (varsayılan: 0.45)")
-    ap.add_argument("--kararlilik", type=int, default=5, help="Harf kabul için ardışık kare sayısı (varsayılan: 5)")
+    ap.add_argument("--esik", type=float, default=0.55, help="Harf kabul güven eşiği (varsayılan: 0.55)")
+    ap.add_argument("--kararlilik", type=int, default=8, help="Harf kabul için ardışık kare sayısı (varsayılan: 8)")
+    ap.add_argument("--soguma", type=float, default=0.45, help="Harf kabulünden sonra soğuma süresi, sn (varsayılan: 0.45)")
+    ap.add_argument("--hareket-esigi", type=float, default=6.0, help="Hareketli geçiş karesini bastırma eşiği (0=kapalı, varsayılan: 6.0)")
     ap.add_argument("--roi-oran", type=float, default=0.90, help="Kare ROI boyutu oranı (0.5-1.0, varsayılan: 0.90)")
     ap.add_argument("--tam-kare", action="store_true", help="Kare kırpmayı kapatıp tüm kamera görüntüsünü kullan")
     ap.add_argument("--tum-kelimeler", action="store_true", help="Sözlükte olmayan ham harf dizilerini de cümleye ekle")
@@ -194,6 +213,7 @@ def main() -> int:
         siniflandirici.siniflar,
         guven_esigi=args.esik,
         kararlilik_kare=args.kararlilik,
+        soguma_sn=args.soguma,
         sadece_bilinen_kelime=not args.tum_kelimeler,
     )
     seslendirici = CevrimdisiSeslendirici(
@@ -222,6 +242,7 @@ def main() -> int:
         print(f"Web önizleme: http://<gemstone-ip>:{args.web_port}/", flush=True)
     son_cumle = ""
     kare_sayac = 0
+    onceki_gri = None
     t_baslangic = time.monotonic()
 
     try:
@@ -240,10 +261,18 @@ def main() -> int:
                 x1, y1, x2, y2 = roi_koordinatlari(w, h, oran=oran)
                 roi = kare[y1:y2, x1:x2]
 
+            hareket_var = False
+            if args.hareket_esigi > 0.0:
+                simdiki_gri = _roi_gri_kucuk(roi)
+                if onceki_gri is not None:
+                    fark_ort = float(cv2.absdiff(simdiki_gri, onceki_gri).mean())
+                    hareket_var = fark_ort >= args.hareket_esigi
+                onceki_gri = simdiki_gri
+
             t0 = time.perf_counter()
             _, _, olasiliklar = siniflandirici.tahmin_et_bgr(roi)
             gecikme_ms = (time.perf_counter() - t0) * 1000.0
-            olay = akis.guncelle(olasiliklar)
+            olay = akis.guncelle(olasiliklar, hareket_var=hareket_var)
             kare_sayac += 1
 
             if olay["yeni_harf"]:
