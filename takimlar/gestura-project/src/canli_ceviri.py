@@ -92,14 +92,59 @@ def _web_sunucusu_baslat(durum: _MjpegDurumu, port: int) -> ThreadingHTTPServer:
     return sunucu
 
 
-def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_cumle, h) -> None:
-    cv2.rectangle(kare, (x1, y1), (x2, y2), (0, 220, 120), 2)
+def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_cumle, h, tam_kare: bool = False) -> None:
+    sinif = olay.get("anlik_sinif", "no_gesture")
+    aday_sayac = olay.get("aday_sayac", 0)
+    kararlilik_kare = max(1, olay.get("kararlilik_kare", 1))
+
+    if olay.get("yeni_harf"):
+        kutu_rengi = (0, 255, 100)
+        kalinlik = 4
+    elif aday_sayac > 0 and sinif != "no_gesture":
+        kutu_rengi = (0, 210, 255)
+        kalinlik = 3
+    else:
+        kutu_rengi = (0, 220, 120)
+        kalinlik = 2
+
+    if not tam_kare:
+        # Kare dışı alanı karartarak el hizalama bölgesini belirginleştir
+        kare[:y1, :] //= 2
+        kare[y2:, :] //= 2
+        kare[y1:y2, :x1] //= 2
+        kare[y1:y2, x2:] //= 2
+
+        cv2.rectangle(kare, (x1, y1), (x2, y2), kutu_rengi, kalinlik)
+
+        # Köşe kılavuzları (L-çizgileri)
+        kose = max(18, min(36, (x2 - x1) // 10))
+        kose_kal = kalinlik + 2
+        for (kx, ky, dx, dy) in (
+            (x1, y1, kose, kose),
+            (x2, y1, -kose, kose),
+            (x1, y2, kose, -kose),
+            (x2, y2, -kose, -kose),
+        ):
+            cv2.line(kare, (kx, ky), (kx + dx, ky), kutu_rengi, kose_kal)
+            cv2.line(kare, (kx, ky), (kx, ky + dy), kutu_rengi, kose_kal)
+
+        # İnce merkez artı işareti
+        cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+        cv2.line(kare, (cx - 10, cy), (cx + 10, cy), (200, 255, 220), 1)
+        cv2.line(kare, (cx, cy - 10), (cx, cy + 10), (200, 255, 220), 1)
+
+        # Alt ilerleme çubuğu (harf kabul edilirken dolar)
+        if aday_sayac > 0 and sinif != "no_gesture":
+            oran = min(1.0, aday_sayac / kararlilik_kare)
+            dolu_x2 = int(x1 + (x2 - x1) * oran)
+            cv2.line(kare, (x1, y2), (dolu_x2, y2), (0, 255, 100), 6)
+
     ilerleme = ""
-    if olay.get("aday_sayac", 0) > 0 and olay.get("anlik_sinif") != "no_gesture":
-        ilerleme = f" [{olay['aday_sayac']}/{olay['kararlilik_kare']}]"
+    if aday_sayac > 0 and sinif != "no_gesture":
+        ilerleme = f" [{aday_sayac}/{kararlilik_kare}]"
     cv2.putText(
         kare,
-        f"{olay['anlik_sinif']} ({olay['guven']:.2f}){ilerleme} | {gecikme_ms:.1f} ms | {saglayici}",
+        f"{sinif} ({olay['guven']:.2f}){ilerleme} | {gecikme_ms:.1f} ms | {saglayici}",
         (10, 26),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.55,
@@ -135,6 +180,8 @@ def main() -> int:
     ap.add_argument("--web-port", type=int, default=0, help="Canlı MJPEG web önizleme portu (ör. 8080)")
     ap.add_argument("--esik", type=float, default=0.45, help="Harf kabul güven eşiği (varsayılan: 0.45)")
     ap.add_argument("--kararlilik", type=int, default=5, help="Harf kabul için ardışık kare sayısı (varsayılan: 5)")
+    ap.add_argument("--roi-oran", type=float, default=0.90, help="Kare ROI boyutu oranı (0.5-1.0, varsayılan: 0.90)")
+    ap.add_argument("--tam-kare", action="store_true", help="Kare kırpmayı kapatıp tüm kamera görüntüsünü kullan")
     ap.add_argument("--tum-kelimeler", action="store_true", help="Sözlükte olmayan ham harf dizilerini de cümleye ekle")
     ap.add_argument("--ayna", action="store_true", help="Kamerayı yatay eksende çevir (ayna modu)")
     ap.add_argument("--sadece-cpu", action="store_true", help="TIDL yerine zorla CPU kullan")
@@ -185,8 +232,13 @@ def main() -> int:
             if args.ayna:
                 kare = cv2.flip(kare, 1)
             h, w = kare.shape[:2]
-            x1, y1, x2, y2 = roi_koordinatlari(w, h)
-            roi = kare[y1:y2, x1:x2]
+            if args.tam_kare:
+                x1, y1, x2, y2 = 0, 0, w, h
+                roi = kare
+            else:
+                oran = max(0.5, min(1.0, args.roi_oran))
+                x1, y1, x2, y2 = roi_koordinatlari(w, h, oran=oran)
+                roi = kare[y1:y2, x1:x2]
 
             t0 = time.perf_counter()
             _, _, olasiliklar = siniflandirici.tahmin_et_bgr(roi)
@@ -209,6 +261,7 @@ def main() -> int:
                 _ust_yazi_ciz(
                     kare, x1, y1, x2, y2, olay, gecikme_ms,
                     siniflandirici.aktif_saglayici, akis, son_cumle, h,
+                    tam_kare=args.tam_kare,
                 )
             if mjpeg_durum is not None:
                 mjpeg_durum.guncelle(kare)
