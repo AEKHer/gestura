@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import re
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import cv2
+import numpy as np
 
 from cikarim import TIDSiniflandirici, roi_koordinatlari
 from kelime_tamamlayici import ZamansalKelimeAkisi
@@ -163,12 +166,15 @@ def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_c
         sol_yazi = f"{sinif.upper()} ({int(olay['guven'] * 100)}%)" if sinif != "no_gesture" else "EL BEKLENIYOR"
 
     cv2.putText(kare, sol_yazi, (12, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (129, 217, 16), 2, cv2.LINE_AA)
+    saglayici_kisa = "TIDL" if "TIDL" in saglayici else ("CPU" if "CPU" in saglayici else saglayici[:10])
+    sag_yazi = f"{gecikme_ms:.1f} ms | {saglayici_kisa}"
+    (sag_w, _), _ = cv2.getTextSize(sag_yazi, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
     cv2.putText(
         kare,
-        f"{gecikme_ms:.1f} ms | {saglayici}",
-        (w - 175, 21),
+        sag_yazi,
+        (w - sag_w - 12, 21),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.48,
+        0.5,
         (215, 220, 225),
         1,
         cv2.LINE_AA,
@@ -201,12 +207,34 @@ def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_c
     cv2.putText(kare, cumle_metin[:44], (96, panel_y + 59), cv2.FONT_HERSHEY_SIMPLEX, 0.66, (250, 246, 242), 2, cv2.LINE_AA)
 
 
+def _ekran_cozunurlugu_al(ekran_arg: str) -> tuple[int, int]:
+    """Ekran çözünürlüğünü --ekran argümanından veya xrandr'dan okur (varsayılan: 1280x1024)."""
+    if ekran_arg:
+        eslesme = re.fullmatch(r"(\d+)[xX](\d+)", ekran_arg.strip())
+        if eslesme:
+            return int(eslesme.group(1)), int(eslesme.group(2))
+    try:
+        cikti = subprocess.check_output(
+            ["xrandr", "--current"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2.0,
+        )
+        eslesme = re.search(r"current\s+(\d+)\s*x\s*(\d+)", cikti)
+        if eslesme:
+            return int(eslesme.group(1)), int(eslesme.group(2))
+    except Exception:
+        pass
+    return 1280, 1024
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Gestura canlı TİD Alfabesi -> Türkçe sesli çeviri")
     ap.add_argument("--kamera", default="/dev/video2", help="Kamera yolu (/dev/video2) veya indeksi (0)")
     ap.add_argument("--model-dizini", type=Path, default=Path(__file__).resolve().parent.parent / "model")
     ap.add_argument("--headless", action="store_true", help="SSH / ekransız mod (OpenCV penceresi açmaz)")
     ap.add_argument("--pencere", action="store_true", help="OpenCV ekranını tam ekran yerine pencere modunda aç")
+    ap.add_argument("--ekran", default="", help="Tam ekran çözünürlüğü (ör. 1280x1024, boşsa otomatik)")
     ap.add_argument("--web-port", type=int, default=0, help="Canlı MJPEG web önizleme portu (ör. 8080)")
     ap.add_argument("--esik", type=float, default=0.45, help="Harf kabul güven eşiği (varsayılan: 0.45)")
     ap.add_argument("--kararlilik", type=int, default=5, help="Harf kabul için ardışık kare sayısı (varsayılan: 5)")
@@ -240,9 +268,11 @@ def main() -> int:
     pencere_acik = (not args.headless) and (web_sunucu is None)
     pencere_adi = "Gestura - TID Alfabesi Canli Ceviri"
     tam_ekran = not args.pencere
+    ekran_w, ekran_h = _ekran_cozunurlugu_al(args.ekran) if pencere_acik else (640, 480)
     if pencere_acik:
         cv2.namedWindow(pencere_adi, cv2.WINDOW_NORMAL)
         if tam_ekran:
+            cv2.resizeWindow(pencere_adi, ekran_w, ekran_h)
             cv2.setWindowProperty(pencere_adi, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
 
     kaynak = int(args.kamera) if args.kamera.isdigit() else args.kamera
@@ -257,11 +287,14 @@ def main() -> int:
         return 1
 
     print(f"Gestura başladı | Sağlayıcı: {siniflandirici.aktif_saglayici} | TTS: {seslendirici.motor_adi}")
+    if pencere_acik and tam_ekran:
+        print(f"Tam ekran çözünürlüğü: {ekran_w}x{ekran_h}", flush=True)
     if args.web_port > 0:
         print(f"Web önizleme: http://<gemstone-ip>:{args.web_port}/", flush=True)
     son_cumle = ""
     kare_sayac = 0
     onceki_gri = None
+    ekran_tuval = np.full((ekran_h, ekran_w, 3), (20, 16, 13), dtype=np.uint8) if pencere_acik else None
     t_baslangic = time.monotonic()
 
     try:
@@ -323,7 +356,18 @@ def main() -> int:
                         flush=True,
                     )
             else:
-                cv2.imshow(pencere_adi, kare)
+                gosterilecek = kare
+                if tam_ekran and ekran_tuval is not None and ekran_w > w and ekran_h > h:
+                    olcek = min(ekran_w / w, ekran_h / h)
+                    yeni_w = int(w * olcek)
+                    yeni_h = int(h * olcek)
+                    of_x = (ekran_w - yeni_w) // 2
+                    of_y = (ekran_h - yeni_h) // 2
+                    ekran_tuval[of_y : of_y + yeni_h, of_x : of_x + yeni_w] = cv2.resize(
+                        kare, (yeni_w, yeni_h), interpolation=cv2.INTER_NEAREST
+                    )
+                    gosterilecek = ekran_tuval
+                cv2.imshow(pencere_adi, gosterilecek)
                 tus = cv2.waitKey(1) & 0xFF
                 if tus in (ord("q"), 27):
                     break
