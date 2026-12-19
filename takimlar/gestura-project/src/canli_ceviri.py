@@ -97,16 +97,27 @@ def _roi_gri_kucuk(roi):
     return cv2.resize(gri, (64, 64), interpolation=cv2.INTER_AREA)
 
 
+_ASCII_TABLO = str.maketrans({
+    "ç": "c", "Ç": "C",
+    "ğ": "g", "Ğ": "G",
+    "ı": "i", "İ": "I",
+    "ö": "o", "Ö": "O",
+    "ş": "s", "Ş": "S",
+    "ü": "u", "Ü": "U",
+})
+
+
 def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_cumle, h, tam_kare: bool = False) -> None:
     sinif = olay.get("anlik_sinif", "no_gesture")
     aday_sayac = olay.get("aday_sayac", 0)
     kararlilik_kare = max(1, olay.get("kararlilik_kare", 1))
     hareket_var = bool(olay.get("hareket_var", False))
     soguma_kalan = float(olay.get("soguma_kalan_sn", 0.0))
+    w = kare.shape[1]
 
     if olay.get("yeni_harf"):
         kutu_rengi = (0, 255, 100)
-        kalinlik = 4
+        kalinlik = 3
     elif hareket_var:
         kutu_rengi = (0, 140, 255)
         kalinlik = 2
@@ -121,17 +132,16 @@ def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_c
         kalinlik = 2
 
     if not tam_kare:
-        # Kare dışı alanı karartarak el hizalama bölgesini belirginleştir
+        # Kare dışı alanı hızlı tam sayı bölmesiyle karart
         kare[:y1, :] //= 2
         kare[y2:, :] //= 2
         kare[y1:y2, :x1] //= 2
         kare[y1:y2, x2:] //= 2
 
-        cv2.rectangle(kare, (x1, y1), (x2, y2), kutu_rengi, kalinlik)
+        cv2.rectangle(kare, (x1, y1), (x2, y2), kutu_rengi, 1)
 
-        # Köşe kılavuzları (L-çizgileri)
-        kose = max(18, min(36, (x2 - x1) // 10))
-        kose_kal = kalinlik + 2
+        kose = max(16, min(30, (x2 - x1) // 10))
+        kose_kal = kalinlik + 1
         for (kx, ky, dx, dy) in (
             (x1, y1, kose, kose),
             (x2, y1, -kose, kose),
@@ -141,52 +151,54 @@ def _ust_yazi_ciz(kare, x1, y1, x2, y2, olay, gecikme_ms, saglayici, akis, son_c
             cv2.line(kare, (kx, ky), (kx + dx, ky), kutu_rengi, kose_kal)
             cv2.line(kare, (kx, ky), (kx, ky + dy), kutu_rengi, kose_kal)
 
-        # İnce merkez artı işareti
-        cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-        cv2.line(kare, (cx - 10, cy), (cx + 10, cy), (200, 255, 220), 1)
-        cv2.line(kare, (cx, cy - 10), (cx, cy + 10), (200, 255, 220), 1)
-
-        # Alt ilerleme çubuğu (harf kabul edilirken dolar)
-        if aday_sayac > 0 and sinif != "no_gesture":
-            oran = min(1.0, aday_sayac / kararlilik_kare)
-            dolu_x2 = int(x1 + (x2 - x1) * oran)
-            cv2.line(kare, (x1, y2), (dolu_x2, y2), (0, 255, 100), 6)
-
-    ilerleme = ""
+    # Üst ince şerit (native 4:3, hızlı, sıfır resize/PIL)
+    kare[:32, :] //= 2
     if hareket_var:
-        ilerleme = " [GECIS]"
+        sol_yazi = "GECIS"
     elif soguma_kalan > 0.0:
-        ilerleme = " [BEKLE]"
+        sol_yazi = "BEKLE"
     elif aday_sayac > 0 and sinif != "no_gesture":
-        ilerleme = f" [{aday_sayac}/{kararlilik_kare}]"
+        sol_yazi = f"{sinif.upper()} ({int(olay['guven'] * 100)}%) [{aday_sayac}/{kararlilik_kare}]"
+    else:
+        sol_yazi = f"{sinif.upper()} ({int(olay['guven'] * 100)}%)" if sinif != "no_gesture" else "EL BEKLENIYOR"
+
+    cv2.putText(kare, sol_yazi, (12, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.56, (129, 217, 16), 2, cv2.LINE_AA)
     cv2.putText(
         kare,
-        f"{sinif} ({olay['guven']:.2f}){ilerleme} | {gecikme_ms:.1f} ms | {saglayici}",
-        (10, 26),
+        f"{gecikme_ms:.1f} ms | {saglayici}",
+        (w - 175, 21),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.55,
-        (0, 255, 180),
-        2,
+        0.48,
+        (215, 220, 225),
+        1,
+        cv2.LINE_AA,
     )
-    cv2.putText(
-        kare,
-        f"Kelime: {''.join(akis.harf_tamponu)} | Cumle: {' '.join(akis.kelime_tamponu)}",
-        (10, h - 38),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.6,
-        (255, 255, 255),
-        2,
-    )
-    if son_cumle:
-        cv2.putText(
-            kare,
-            f"Seslendirilen: {son_cumle}",
-            (10, h - 12),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.6,
-            (0, 220, 255),
-            2,
-        )
+
+    # Alt altyazı bandı (640x480 içine yerleşir; 4:3 oranı bozulmaz, beyaz şerit çıkmaz)
+    panel_y = h - 72
+    if aday_sayac > 0 and sinif != "no_gesture":
+        oran = min(1.0, aday_sayac / kararlilik_kare)
+        cv2.line(kare, (0, panel_y - 2), (int(w * oran), panel_y - 2), (0, 255, 100), 4)
+
+    kare[panel_y:, :] = (20, 16, 13)
+    cv2.line(kare, (0, panel_y), (w, panel_y), (65, 60, 52), 1)
+
+    kelime = "".join(akis.harf_tamponu).upper().translate(_ASCII_TABLO) or "-"
+    if akis.kelime_tamponu:
+        cumle_etiket = "CUMLE:"
+        cumle_metin = " ".join(akis.kelime_tamponu).translate(_ASCII_TABLO)
+    elif son_cumle:
+        cumle_etiket = "SES:"
+        cumle_metin = son_cumle.translate(_ASCII_TABLO)
+    else:
+        cumle_etiket = "CUMLE:"
+        cumle_metin = "-"
+
+    cv2.putText(kare, "KELIME:", (14, panel_y + 27), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (165, 155, 145), 1, cv2.LINE_AA)
+    cv2.putText(kare, kelime, (96, panel_y + 28), cv2.FONT_HERSHEY_SIMPLEX, 0.68, (129, 217, 16), 2, cv2.LINE_AA)
+
+    cv2.putText(kare, cumle_etiket, (14, panel_y + 58), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (165, 155, 145), 1, cv2.LINE_AA)
+    cv2.putText(kare, cumle_metin[:44], (96, panel_y + 59), cv2.FONT_HERSHEY_SIMPLEX, 0.66, (250, 246, 242), 2, cv2.LINE_AA)
 
 
 def main() -> int:
@@ -194,6 +206,7 @@ def main() -> int:
     ap.add_argument("--kamera", default="/dev/video2", help="Kamera yolu (/dev/video2) veya indeksi (0)")
     ap.add_argument("--model-dizini", type=Path, default=Path(__file__).resolve().parent.parent / "model")
     ap.add_argument("--headless", action="store_true", help="SSH / ekransız mod (OpenCV penceresi açmaz)")
+    ap.add_argument("--pencere", action="store_true", help="OpenCV ekranını tam ekran yerine pencere modunda aç")
     ap.add_argument("--web-port", type=int, default=0, help="Canlı MJPEG web önizleme portu (ör. 8080)")
     ap.add_argument("--esik", type=float, default=0.45, help="Harf kabul güven eşiği (varsayılan: 0.45)")
     ap.add_argument("--kararlilik", type=int, default=5, help="Harf kabul için ardışık kare sayısı (varsayılan: 5)")
@@ -225,6 +238,12 @@ def main() -> int:
     mjpeg_durum = _MjpegDurumu() if args.web_port > 0 else None
     web_sunucu = _web_sunucusu_baslat(mjpeg_durum, args.web_port) if mjpeg_durum is not None else None
     pencere_acik = (not args.headless) and (web_sunucu is None)
+    pencere_adi = "Gestura - TID Alfabesi Canli Ceviri"
+    tam_ekran = not args.pencere
+    if pencere_acik:
+        cv2.namedWindow(pencere_adi, cv2.WINDOW_NORMAL)
+        if tam_ekran:
+            cv2.setWindowProperty(pencere_adi, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
 
     kaynak = int(args.kamera) if args.kamera.isdigit() else args.kamera
     cap = cv2.VideoCapture(kaynak)
@@ -304,9 +323,17 @@ def main() -> int:
                         flush=True,
                     )
             else:
-                cv2.imshow("Gestura - TID Alfabesi Canli Ceviri", kare)
-                if (cv2.waitKey(1) & 0xFF) == ord("q"):
+                cv2.imshow(pencere_adi, kare)
+                tus = cv2.waitKey(1) & 0xFF
+                if tus in (ord("q"), 27):
                     break
+                if tus == ord("f"):
+                    tam_ekran = not tam_ekran
+                    cv2.setWindowProperty(
+                        pencere_adi,
+                        cv2.WND_PROP_FULLSCREEN,
+                        cv2.WINDOW_FULLSCREEN if tam_ekran else cv2.WINDOW_NORMAL,
+                    )
     except KeyboardInterrupt:
         pass
     finally:
