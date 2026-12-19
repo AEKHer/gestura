@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -228,6 +229,33 @@ def _ekran_cozunurlugu_al(ekran_arg: str) -> tuple[int, int]:
     return 1280, 1024
 
 
+def _imlec_gizle(ekran_w: int, ekran_h: int) -> subprocess.Popen | None:
+    """Tam ekran sunumda fare imlecini gizler (unclutter veya xdotool varsa)."""
+    unclutter = shutil.which("unclutter")
+    if unclutter:
+        try:
+            return subprocess.Popen(
+                [unclutter, "-idle", "0", "-root"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            pass
+    xdotool = shutil.which("xdotool")
+    if xdotool:
+        try:
+            subprocess.run(
+                [xdotool, "mousemove", str(ekran_w), str(ekran_h)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Gestura canlı TİD Alfabesi -> Türkçe sesli çeviri")
     ap.add_argument("--kamera", default="/dev/video2", help="Kamera yolu (/dev/video2) veya indeksi (0)")
@@ -269,11 +297,13 @@ def main() -> int:
     pencere_adi = "Gestura - TID Alfabesi Canli Ceviri"
     tam_ekran = not args.pencere
     ekran_w, ekran_h = _ekran_cozunurlugu_al(args.ekran) if pencere_acik else (640, 480)
+    imlec_sureci = None
     if pencere_acik:
         cv2.namedWindow(pencere_adi, cv2.WINDOW_NORMAL)
         if tam_ekran:
             cv2.resizeWindow(pencere_adi, ekran_w, ekran_h)
             cv2.setWindowProperty(pencere_adi, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
+            imlec_sureci = _imlec_gizle(ekran_w, ekran_h)
 
     kaynak = int(args.kamera) if args.kamera.isdigit() else args.kamera
     cap = cv2.VideoCapture(kaynak)
@@ -390,6 +420,8 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if imlec_sureci is not None:
+            imlec_sureci.terminate()
         if web_sunucu is not None:
             web_sunucu.shutdown()
         cap.release()
