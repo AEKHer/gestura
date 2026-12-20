@@ -25,6 +25,7 @@ Kurulum tamamlandıktan sonra uygulama ve değerlendirme betiği internet bağla
 ```bash
 # Kurulum (Piper Türkçe çevrimdışı TTS modeli model/indir.txt ile HuggingFace'ten SHA256 doğrulamalı iner)
 # Kart üzerinde canlı seslendirme için isteğe bağlı: sudo apt install espeak-ng alsa-utils
+# Kart üzerinde USB UVC kamera (canlı çalıştırma / veri toplama) için: sudo apt install kernel-module-uvcvideo-6.12.24-ti
 
 # Canlı uygulamayı kartta çalıştırma (root + Edge AI ortamı ile)
 sudo su
