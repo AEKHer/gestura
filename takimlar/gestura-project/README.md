@@ -14,7 +14,7 @@ Bulut tabanlı çözümler internet bağlantısı gerektirir, kamera görüntüs
 - **Kamera:** Standart USB 2.0 UVC kamera (`640×480 @ 30 FPS`, Linux V4L2 `/dev/video2` aygıtı, USB Type-A bağlantısı)
 - **Ses Çıkışı:** ALSA uyumlu USB/HDMI hoparlör çıkışı (`aplay`) ve yerel `.wav` ses kaydı desteği
 
-![Düzenek](docs/duzenek.png)
+![Düzenek](docs/duzenek.jpg)
 
 ## Kurulum ve çalıştırma
 
@@ -63,14 +63,16 @@ sudo python3 olcum/calistir.py --takim gestura-project
 |---|---|---|
 | Macro-F1 | 1.0000 | 1.0000 |
 | Top-1 Doğruluk | 1.0000 | 1.0000 |
-| FPS | 170.56 | 21.70 |
-| Gecikme ortalama / p95 (ms) | 5.86 / 8.45 | 46.08 / 46.46 |
+| FPS | 170.56 | 21.66 |
+| Gecikme ortalama / p95 (ms) | 5.86 / 8.45 | 46.16 / 46.68 |
 
-`test-seti/` üzerindeki 345 örneğin tamamı eğitimden ayrı tutulmuştur. O1 kartı üzerinde `sudo python3 olcum/calistir.py --takim gestura-project` ile alınan ölçüm `basarili` tamamlanmış ve TIDL hızlandırıcısının aktif olduğu doğrulanmıştır (`tidl_aktif: 1`, `precision_macro: 1.0`, `recall_macro: 1.0`, kurulum: `31.32 s`, çalıştırma: `22.95 s`).
+`test-seti/` üzerindeki 345 örneğin tamamı eğitimden ayrı tutulmuştur. O1 kartı üzerinde `sudo python3 olcum/calistir.py --takim gestura-project` ile alınan ölçüm `basarili` tamamlanmış ve TIDL hızlandırıcısının aktif olduğu doğrulanmıştır (`tidl_aktif: 1`, `precision_macro: 1.0`, `recall_macro: 1.0`, kurulum: `33.21 s`, çalıştırma: `26.82 s`).
+
+> **Not:** `test-seti/` (345 görüntü) ve doğrulama seti eğitim havuzuyla aynı kaynaklardan rastgele kare bazlı ayrıldığı ve `no_gesture` sınıfı ağırlıklı olarak sentetik/tek oturum karelerinden oluştuğu için `1.0000` skoru kontrollü koşullardaki üst sınırı yansıtır. Farklı kullanıcı, ışık, arka plan, kamera mesafesi ve hareket bulanıklığı altında canlı kullanım başarımı daha düşüktür.
 
 ## Demo videosu
 
-YouTube demo videosu (30–90 saniye, kesintisiz ve kurgusuz canlı T3-GEM-O1 çekimi) teslim aşamasında eklenecektir.
+- [Gestura — T3-GEM-O1 Canlı Demo Videosu](https://www.youtube.com/watch?v=Y6x8JhYhuKQ)
 
 ## Bu yarışmadaki katkı
 
@@ -84,7 +86,7 @@ Kod mimarisi tasarımı, eğitim/değerlendirme betiklerinin yazımı ve doküma
 
 - **Takım:** Gestura Project
 - **Takım Kaptanı:** @AEKHer
-- **Üyeler:** @BeQwon, @lylian72, @Akbulu
+- **Üyeler:** @Akbulu, @lylian72, @BeQwon
 - **Danışman:** Var
 - **Lisans:** Bu repodaki çalışmalar referans repodaki lisans koşullarına tabidir; [LICENSE](LICENSE) dosyasına bakın.
 - **Üçüncü taraf model, veri seti ve kütüphaneler:**
