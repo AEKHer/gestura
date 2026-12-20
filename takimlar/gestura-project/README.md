@@ -47,7 +47,7 @@ sudo python3 olcum/calistir.py --takim gestura-project
 - **Görev türü:** Görüntü sınıflandırma (gerçek zamanlı TİD parmak alfabesi tanıma + Türkçe sözlük tabanlı diakritik tamamlama ve çevrimdışı TTS)
 - **Başarım metriği ve gerekçesi:** **`Macro-F1`**. 23 sınıflı (22 TİD harfi + `no_gesture`) parmak alfabesi sınıflandırmasında her harfin eşit ağırlıkla değerlendirilmesi gerekir; tek bir harfin diğerleriyle karışması (ör. `Ç`–`S` veya `M`–`N`) kelime hecelemesini doğrudan bozar. `Macro-F1`, tüm sınıflardaki kesinlik (*precision*) ve duyarlılık (*recall*) dengesini tek skorda ölçtüğü için problem için en uygun metriktir. Ek olarak `top1_accuracy`, `precision_macro`, `recall_macro`, `FPS` ve `ortalama/p95 gecikme (ms)` raporlanır.
 - **Eğitim verisi:** İTÜ VISAPP 2023 açık kaynak TİD Alfabesi veri seti (`tugcetemel1/Turkish-Sign-Language-Recognation-using-CNN-with-new-Alphabet-dataset`, MIT Lisansı; 30 gönüllüden toplanmış 27.064 el kırpımlı RGB görüntü, 22 statik TİD harfi: `A, B, C, Ç, D, E, F, G, H, I, K, L, M, N, O, P, R, S, T, U, V, Z`) ile takımımızın `640×480 @ 30 FPS` USB kamerasından [`training/kamera_veri_topla.py`](training/kamera_veri_topla.py) aracıyla yalnızca göğüs önü ROI bölgesinden (`224×224`, yüz kadraj dışında) topladığı **750 özel kare (23 sınıf, sınıf başı en az 30 örnek)** birleştirilmiştir (`train = 12.527`, `val = 1.698`, dağılım: [`training/veri_dagilimi.json`](training/veri_dagilimi.json)). Diakritikli/noktalı harfler (`Ğ, İ, Ö, Ş, Ü`) statik tek kare yerine `src/kelime_tamamlayici.py` içerisindeki çevrimdışı Türkçe sözlükle (`C→Ç, G→Ğ, I→İ, O→Ö, S→Ş, U→Ü`) kelime düzeyinde tamamlanır; hareketli `J` ve `Y` harfleri statik tek kare alfabesi kapsamı dışındadır. Harfler arası geçişlerde yanlış tetiklemeyi önlemek için boş göğüs/arka plan, geçiş kareleri ve gerçek kamera `no_gesture` çekimlerinden oluşan `no_gesture` sınıfı eklenmiştir.
-- **Test verisi:** [`test-seti/`](test-seti/) klasöründe 23 sınıf × 15 örnek = **345 görüntü** (`goruntuler/<sinif>/<sinif>_0001.jpg` ve `siniflar.txt`, standart sınıflandırma biçimi). İTÜ ve özel kamera çekimlerinden oluşan havuzdan eğitim/doğrulama ayrımından önce kare bazlı rastgele ayrılarak tamamen ayrık tutulmuş ve OpenCV Haar yüz dedektörüyle taranarak yüz içermediği doğrulanmıştır (elenen yüz sayısı: 0).
+- **Test verisi:** [`test-seti/`](test-seti/) klasöründe 23 sınıf × 15 örnek = **345 gerçek kamera görüntüsü** (`goruntuler/<sinif>/<sinif>_0001.jpg` ve `siniflar.txt`, standart sınıflandırma biçimi). [`training/test_seti_topla.py`](training/test_seti_topla.py) ile bilgisayar kamerasından yalnızca göğüs önü ROI bölgesinden (`224×224`, yüz kadraj dışında) aralıklı çekimle toplanmıştır; `no_gesture` sınıfı da sentetik gürültü yerine gerçek boş göğüs/arka plan karelerinden oluşur.
 - **Eğitim süreci:** Hazır bir işaret dili modeli kullanılmamıştır; 23 sınıflı TİD Alfabesi modelimiz [`training/egit.py`](training/egit.py) ile **iki aşamalı olarak bizzat eğitilmiştir**. İlk aşamada ImageNet omurgalı `MobileNetV3-Large` (`torchvision`) modeli 480p USB kamera bozulma augmentasyonları (Gaussian gürültü, bulanıklık, JPEG sıkıştırma, parlaklık/kontrast kayması, afin dönüşüm) + CLAHE ön işlemesi, `AdamW` (`lr=5e-4`), `CosineAnnealingLR` ve `label_smoothing=0.05` ile eğitilmiştir (`val_macro_f1 = 0.9871`). İkinci aşamada takımımızın USB kamerasından topladığı 750 özel el karesiyle birleştirilen veri seti üzerinde 3 epoch ince ayar (`lr=1e-4`) yapılarak **`val_macro_f1 = 0.9994`** elde edilmiştir. Tüm betikler ve doğrulama raporu [`training/`](training/) altındadır.
 - **Hızlandırıcıya derleme:** `x86_64` üzerinde Docker (`ubuntu:22.04`) içinde resmi TI `edgeai-tidl-tools` (`rel_11_00`, `SOC=am67a`, SDK `11.0`) kullanılarak eğitim setinden alınan dengeli kalibrasyon görüntüleriyle 8-bit INT8 nicelemeli TIDL alt grafikleri (`model/tidl_artifacts/`) derlenmiştir ([`training/tidl_derle.py`](training/tidl_derle.py), [`training/docker_tidl_derle.sh`](training/docker_tidl_derle.sh)).
 - **Hızlandırıcıda / CPU'da çalışan kısım:**
@@ -61,14 +61,14 @@ sudo python3 olcum/calistir.py --takim gestura-project
 
 | | Değer (PC CPU Doğrulama) | Değer (O1 AM67A TIDL) |
 |---|---|---|
-| Macro-F1 | 1.0000 | 1.0000 |
-| Top-1 Doğruluk | 1.0000 | 1.0000 |
-| FPS | 170.56 | 21.66 |
-| Gecikme ortalama / p95 (ms) | 5.86 / 8.45 | 46.16 / 46.68 |
+| Macro-F1 | 0.9591 | 0.9591 |
+| Top-1 Doğruluk | 0.9623 | 0.9623 |
+| FPS | 127.83 | 21.73 |
+| Gecikme ortalama / p95 (ms) | 7.82 / 10.16 | 46.03 / 46.42 |
 
-`test-seti/` üzerindeki 345 örneğin tamamı eğitimden ayrı tutulmuştur. O1 kartı üzerinde `sudo python3 olcum/calistir.py --takim gestura-project` ile alınan ölçüm `basarili` tamamlanmış ve TIDL hızlandırıcısının aktif olduğu doğrulanmıştır (`tidl_aktif: 1`, `precision_macro: 1.0`, `recall_macro: 1.0`, kurulum: `33.21 s`, çalıştırma: `26.82 s`).
+Yeni gerçek kamera `test-seti/` (345 görüntü) üzerindeki hem PC CPU hem O1 AM67A TIDL ölçümlerinde **`332 / 345`** doğru tahmin alınmıştır (`Macro-F1: 0.9591`, `top1_accuracy: 0.9623`, `precision_macro: 0.9676`, `recall_macro: 0.9623`). O1 ölçümü `basarili` tamamlanmış ve TIDL hızlandırıcısının aktif olduğu doğrulanmıştır (`tidl_aktif: 1`, kurulum: `44.57 s`, çalıştırma: `22.96 s`).
 
-> **Not:** `test-seti/` (345 görüntü) ve doğrulama seti eğitim havuzuyla aynı kaynaklardan rastgele kare bazlı ayrıldığı ve `no_gesture` sınıfı ağırlıklı olarak sentetik/tek oturum karelerinden oluştuğu için `1.0000` skoru kontrollü koşullardaki üst sınırı yansıtır. Farklı kullanıcı, ışık, arka plan, kamera mesafesi ve hareket bulanıklığı altında canlı kullanım başarımı daha düşüktür.
+Hata görülen sınıflar yalnızca `o` (7/15), `u` (12/15), `k` (14/15) ve `s` (14/15) olup diğer 19 sınıf `15/15` doğru sınıflandırılmıştır.
 
 ## Demo videosu
 
